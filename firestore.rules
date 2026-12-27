@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Replace TEACHER_EMAIL with the teacher's sign-in email, in lower case.
+    function isTeacher() {
+      return request.auth != null && request.auth.token.email == 'TEACHER_EMAIL';
+    }
+
+    // One document per student. Students see only their own; the teacher sees all.
+    match /progress/{uid} {
+      allow read: if isTeacher() || (request.auth != null && request.auth.uid == uid);
+      allow create, update: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Words the teacher adds on the site after new lessons.
+    match /words/{id} {
+      allow read: if request.auth != null;
+      allow write: if isTeacher();
+    }
+  }
+}
