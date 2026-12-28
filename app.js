@@ -19,7 +19,9 @@ const nWords = n => plural(n, 'слово', 'слова', 'слов');
 let session = null;
 let query = '';
 let mode = 'cn';
-try { mode = localStorage.getItem('bizcn-mode') || 'cn'; } catch { /* приватный режим */ }
+let showPy = false;
+try { mode = localStorage.getItem('bizcn-mode') || 'cn'; showPy = localStorage.getItem('bizcn-pinyin') === '1'; } catch { /* приватный режим */ }
+const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* приватный режим */ } };
 
 // ---------- слова ----------
 function lessons() {
@@ -49,6 +51,12 @@ function speak(text) {
 }
 
 // ---------- страницы ----------
+function modes() {
+  return `<h2>Как учить</h2><div class="row" role="group" aria-label="Как учить">
+    ${[['cn', 'Китайский → русский'], ['ru', 'Русский → китайский'], ['audio', 'Только звук']].map(([k, t]) => `<button data-mode="${k}" aria-pressed="${mode === k}" class="${mode === k ? 'primary' : ''}">${t}</button>`).join('')}</div>`;
+}
+const pyToggle = () => `<button data-py aria-pressed="${showPy}">Пиньинь: ${showPy ? 'вкл' : 'выкл'}</button>`;
+
 function home() {
   const words = allWords(), { due, fresh } = todayQueue(words, state.cards);
   const total = due.length + fresh.length, known = words.filter(w => isKnown(state.cards[w.h])).length;
@@ -62,10 +70,7 @@ function home() {
         <button data-quiz="all">Тест из 10 слов</button>
       </div>
     </section>
-    <h2>Что показывать на карточке</h2>
-    <div class="row" role="group" aria-label="Что показывать на карточке">
-      ${[['cn', 'Иероглифы'], ['ru', 'Перевод'], ['audio', 'Только звук']].map(([k, t]) => `<button data-mode="${k}" aria-pressed="${mode === k}" class="${mode === k ? 'primary' : ''}">${t}</button>`).join('')}
-    </div>
+    ${modes()}
     <h2>Уроки</h2>
     <p class="muted">Выучено ${known} из ${words.length}. Слово считается выученным, когда вы помните его неделю.</p>
     <ul class="lessons">${lessons().map(l => {
@@ -90,7 +95,7 @@ function lesson(n) {
   if (!l) { location.hash = '#/'; return; }
   const r = REVIEW[l.n], has = l.words.length;
   main.innerHTML = `<h1>Урок ${esc(l.n)}. ${esc(l.title)}</h1>${r ? `<p>${zhIn(r.goal)}</p>` : ''}
-    <div class="row" style="margin:16px 0 20px">${has ? `<button class="primary" data-go="${esc(l.n)}">Карточки</button>` : ''}
+    ${has ? modes() : ''}<div class="row" style="margin:16px 0 20px">${has ? `<button class="primary" data-go="${esc(l.n)}">Карточки</button>` : ''}
     ${has >= 4 ? `<button data-quiz="${esc(l.n)}">Тест</button>` : ''}
     ${has && r ? '<button data-jump="words">К словам урока</button>' : ''}</div>
     ${r ? review(r) : ''}${has ? `<h2 id="words" tabindex="-1">Слова урока</h2>${table(l.words)}` : ''}`;
@@ -214,14 +219,14 @@ function study() {
       <div class="row" style="justify-content:center"><a class="btn primary" href="#/">К урокам</a></div></div>`;
     return;
   }
-  const front = mode === 'ru' ? `<div class="ru">${esc(w.r)}</div>` : mode === 'audio' ? `<button data-say="${esc(w.h)}">▶ Послушать ещё раз</button>` : boxes(w.h);
-  main.innerHTML = `<div class="study"><div class="top"><a class="btn" href="#/">Закончить</a><span class="muted">${s.done + 1} из ${s.total}</span></div>
+  const front = mode === 'ru' ? `<div class="ru">${esc(w.r)}</div>` : mode === 'audio' ? `<button data-say="${esc(w.h)}">▶ Послушать ещё раз</button>` : `${boxes(w.h)}${showPy ? `<div class="py">${esc(w.p)}</div>` : ''}<button data-say="${esc(w.h)}">▶ Послушать</button>`;
+  main.innerHTML = `<div class="study"><div class="top"><a class="btn" href="#/">Закончить</a><span class="muted">${s.done + 1} из ${s.total}</span>${mode === 'cn' ? pyToggle() : ''}</div>
     <div class="face">${s.open ? back(w) : front}</div>
     ${s.open ? `<div class="grades">${['Не помню', 'Трудно', 'Помню'].map((t, g) => `<button class="g${g}" data-grade="${g}">${t}<small>${when(state.cards[w.h], g)}</small></button>`).join('')}</div>`
       : '<button class="primary wide" data-flip>Показать ответ</button>'}</div>`;
-  if (!s.open && mode === 'audio' && s.spoken !== w.h) { s.spoken = w.h; speak(w.h); }
+  if (!s.open && mode !== 'ru' && s.spoken !== w.h) { s.spoken = w.h; speak(w.h); }
 }
-function flip() { session.open = true; if (mode !== 'audio') speak(session.queue[0].h); study(); }
+function flip() { session.open = true; if (mode === 'ru') speak(session.queue[0].h); study(); }
 function grade(g) {
   const s = session, w = s.queue.shift();
   store.saveCard(w.h, answer(state.cards[w.h], g), dayKey());
@@ -231,6 +236,9 @@ function grade(g) {
 }
 
 // ---------- тест ----------
+// Слова с общим переводом («муж» и «муж (разг.)») в одном вопросе путают: верны оба.
+const senses = w => w.r.replace(/\(.*?\)/g, '').split(/[,;]/).map(x => x.trim());
+const alike = (a, b) => senses(a).some(x => senses(b).includes(x));
 function startQuiz(what) {
   const all = allWords(), base = what === 'all' ? all.filter(w => state.cards[w.h]) : lessons().find(l => l.n === what).words;
   const from = base.length >= 4 ? base : all;
@@ -238,11 +246,11 @@ function startQuiz(what) {
     const wrong = [];
     for (const x of [...shuffle(from), ...shuffle(all)]) {
       if (wrong.length === 3) break;
-      if (x.h !== w.h && x.r !== w.r && !wrong.some(y => y.r === x.r)) wrong.push(x);
+      if (x.h !== w.h && !alike(x, w) && !wrong.some(y => alike(x, y))) wrong.push(x);
     }
     return { w, opts: shuffle([w, ...wrong]) };
   });
-  session = { kind: 'quiz', qs, at: 0, right: 0, miss: [], picked: null };
+  session = { kind: 'quiz', qs, at: 0, right: 0, miss: [], picked: null, spoken: -1 };
   location.hash = '#/study';
   render();
 }
@@ -254,15 +262,18 @@ function quiz() {
       ${s.miss.length ? table(s.miss) : ''}<div class="row" style="justify-content:center;margin-top:20px"><a class="btn primary" href="#/">К урокам</a></div>`;
     return;
   }
-  const done = s.picked !== null;
-  main.innerHTML = `<div class="study"><div class="top"><a class="btn" href="#/">Закончить</a><span class="muted">${s.at + 1} из ${s.qs.length}</span></div>
-    <div class="face" style="min-height:220px">${boxes(q.w.h)}${done ? `<div class="py">${esc(q.w.p)}</div>` : ''}</div>
-    <div class="opts">${q.opts.map((o, i) => `<button data-pick="${i}" ${done ? 'disabled' : ''} class="${done ? (o === q.w ? 'ok' : i === s.picked ? 'no' : '') : ''}">${esc(o.r)}${done && o === q.w ? ' ✓' : done && i === s.picked ? ' ✗' : ''}</button>`).join('')}</div>
+  const done = s.picked !== null, ru = mode === 'ru', py = showPy || done;
+  const face = ru ? `<div class="ru">${esc(q.w.r)}</div>` : mode === 'audio' && !done ? `<button data-say="${esc(q.w.h)}">▶ Послушать ещё раз</button>` : `${boxes(q.w.h)}${py ? `<div class="py">${esc(q.w.p)}</div>` : ''}`;
+  const opt = o => ru ? `<span class="zh" lang="zh-CN">${esc(o.h)}</span>${py ? `<span class="p">${esc(o.p)}</span>` : ''}` : esc(o.r);
+  main.innerHTML = `<div class="study"><div class="top"><a class="btn" href="#/">Закончить</a><span class="muted">${s.at + 1} из ${s.qs.length}</span>${mode === 'audio' ? '' : pyToggle()}</div>
+    <div class="face" style="min-height:220px">${face}</div>
+    <div class="opts">${q.opts.map((o, i) => `<button data-pick="${i}" ${done ? 'disabled' : ''} class="${done ? (o === q.w ? 'ok' : i === s.picked ? 'no' : '') : ''}">${opt(o)}${done && o === q.w ? ' ✓' : done && i === s.picked ? ' ✗' : ''}</button>`).join('')}</div>
     ${done ? '<button class="primary wide" data-next>Дальше</button>' : ''}</div>`;
+  if (!ru && s.spoken !== s.at) { s.spoken = s.at; speak(q.w.h); }
 }
 function pick(i) {
   const s = session, q = s.qs[s.at];
-  s.picked = i; speak(q.w.h);
+  s.picked = i; if (mode === 'ru') speak(q.w.h);
   if (q.opts[i] === q.w) s.right++;
   else { s.miss.push(q.w); store.saveCard(q.w.h, answer(state.cards[q.w.h], 0), dayKey()); }
   quiz();
@@ -289,7 +300,8 @@ document.addEventListener('click', e => {
   const d = b.dataset;
   if (d.go) start(d.go);
   else if (d.quiz) startQuiz(d.quiz);
-  else if (d.mode) { mode = d.mode; try { localStorage.setItem('bizcn-mode', mode); } catch { /* приватный режим */ } home(); document.querySelector(`[data-mode=${mode}]`).focus(); }
+  else if (d.mode) { mode = d.mode; remember('bizcn-mode', mode); render(); document.querySelector(`[data-mode=${mode}]`).focus(); }
+  else if ('py' in d) { showPy = !showPy; remember('bizcn-pinyin', showPy ? '1' : '0'); study(); document.querySelector('[data-py]').focus(); }
   else if (d.jump) { const t = document.getElementById(d.jump); t.scrollIntoView(); t.focus({ preventScroll: true }); }
   else if (d.say) speak(d.say);
   else if ('flip' in d) flip();
