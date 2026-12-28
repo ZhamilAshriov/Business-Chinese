@@ -88,7 +88,22 @@ export function saveCard(id, card, day) {
     { email: state.user.email, cards: { [id]: card }, days: { [day]: fb.increment(1) } }, { merge: true }).catch(fail);
 }
 
-export const signIn = (email, pass) => fb.signInWithEmailAndPassword(fb.auth, email, pass);
+// Ученик входит по имени. В Firebase его аккаунт записан как имя латиницей + этот адрес.
+// Домен .example зарезервирован: писем на него никто не получит.
+const CLASS = '@class.example';
+const LAT = { а: 'a', ә: 'a', б: 'b', в: 'v', г: 'g', ғ: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'i', і: 'i', к: 'k', қ: 'k', л: 'l', м: 'm', н: 'n', ң: 'n', о: 'o', ө: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ұ: 'u', ү: 'u', ф: 'f', х: 'h', һ: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
+export function toEmail(login) {
+  const s = login.trim().toLowerCase();
+  if (s.includes('@')) return s;
+  return [...s.normalize('NFC')].map(c => LAT[c] ?? c).join('').replace(/[^a-z0-9]/g, '') + CLASS;
+}
+export function toName(email) {
+  const s = String(email || '');
+  if (!s.endsWith(CLASS)) return s;
+  const n = s.slice(0, -CLASS.length);
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
+export const signIn = (login, pass) => fb.signInWithEmailAndPassword(fb.auth, toEmail(login), pass);
 export const signOut = () => fb.signOut(fb.auth);
 export const addWord = w => fb.addDoc(fb.collection(fb.db, 'words'), w);
 export const removeWord = id => fb.deleteDoc(fb.doc(fb.db, 'words', id));

@@ -120,27 +120,27 @@ function dict() {
 
 function login() {
   if (state.user) {
-    main.innerHTML = `<h1>Вы вошли</h1><p>${esc(state.user.email)}</p><p class="muted">Прогресс сохраняется и доступен на любом устройстве.</p><button data-out>Выйти</button>`;
+    main.innerHTML = `<h1>Вы вошли</h1><p>${esc(store.toName(state.user.email))}</p><p class="muted">Прогресс сохраняется и доступен на любом устройстве.</p><button data-out>Выйти</button>`;
     return;
   }
-  main.innerHTML = `<h1>Вход</h1><p class="muted">Почту и пароль даёт учитель. После входа прогресс сохраняется на всех ваших устройствах.</p>
-    <form class="stack" id="login"><label>Почта<input name="email" type="email" autocomplete="username" required></label>
+  main.innerHTML = `<h1>Вход</h1><p class="muted">Введите своё имя и пароль, который дал учитель. После входа прогресс сохраняется на всех ваших устройствах.</p>
+    <form class="stack" id="login"><label>Имя<input name="login" autocomplete="username" autocapitalize="words" spellcheck="false" required></label>
     <label>Пароль<input name="pass" type="password" autocomplete="current-password" required></label>
     <p class="err" role="alert" hidden></p><button class="primary">Войти</button></form>`;
   document.getElementById('login').addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.target, err = f.querySelector('.err'), b = f.querySelector('button');
     err.hidden = true; b.disabled = true;
-    try { await store.signIn(f.email.value.trim(), f.pass.value); location.hash = '#/'; }
+    try { await store.signIn(f.login.value, f.pass.value); location.hash = '#/'; }
     catch (x) {
-      err.textContent = /network/.test(x.code) ? 'Нет интернета. Попробуйте ещё раз.' : /too-many/.test(x.code) ? 'Слишком много попыток. Подождите несколько минут.' : 'Почта или пароль не подходят. Проверьте их или спросите учителя.';
+      err.textContent = /network/.test(x.code) ? 'Нет интернета. Попробуйте ещё раз.' : /too-many/.test(x.code) ? 'Слишком много попыток. Подождите несколько минут.' : 'Имя или пароль не подходят. Проверьте их или спросите учителя.';
       err.hidden = false; b.disabled = false;
     }
   });
 }
 
 function teacher() {
-  if (!state.teacher) { main.innerHTML = '<h1>Страница учителя</h1><p class="muted">Она открывается только с почты учителя.</p>'; return; }
+  if (!state.teacher) { main.innerHTML = '<h1>Страница учителя</h1><p class="muted">Она открывается только с аккаунта учителя.</p>'; return; }
   const words = allWords(), byId = Object.fromEntries(words.map(w => [w.h, w]));
   const week = Array.from({ length: 7 }, (_, i) => dayKey(-i));
   main.innerHTML = `<h1>Ученики</h1>${state.students.length ? '' : '<p class="muted">Пока никто не занимался. Ученик появится здесь после первого входа.</p>'}
@@ -148,7 +148,7 @@ function teacher() {
       const c = s.cards || {}, days = s.days || {};
       const hard = Object.keys(c).filter(h => byId[h] && c[h].l > 1).sort((a, b) => c[b].l - c[a].l).slice(0, 10);
       const last = Object.keys(days).sort().pop();
-      return `<h2>${esc(s.email)}</h2><p>Выучено ${words.filter(w => isKnown(c[w.h])).length} из ${words.length}, начато ${Object.keys(c).length}.
+      return `<h2>${esc(store.toName(s.email))}</h2><p>Выучено ${words.filter(w => isKnown(c[w.h])).length} из ${words.length}, начато ${Object.keys(c).length}.
         За 7 дней: ${plural(week.reduce((n, d) => n + (days[d] || 0), 0), 'ответ', 'ответа', 'ответов')}, ${plural(week.filter(d => days[d]).length, 'день', 'дня', 'дней')} занятий.${last ? ` Последнее занятие: ${esc(last.split('-').reverse().join('.'))}.` : ''}</p>
         ${hard.length ? `<p class="muted">Чаще всего забывает:</p>${table(hard.map(h => byId[h]), w => `забыто: ${c[w.h].l}`)}` : ''}`;
     }).join('')}
