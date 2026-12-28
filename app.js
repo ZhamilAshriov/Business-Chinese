@@ -51,67 +51,65 @@ function speak(text) {
 }
 
 // ---------- страницы ----------
+const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const SOUND = svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>');
+const CLOSE = svg('<path d="M6 6l12 12M18 6L6 18"/>');
+const say = h => `<button class="icon" data-say="${esc(h)}" aria-label="Послушать ${esc(h)}">${SOUND}</button>`;
 function modes() {
-  return `<h2>Как учить</h2><div class="row" role="group" aria-label="Как учить">
-    ${[['cn', 'Китайский → русский'], ['ru', 'Русский → китайский'], ['audio', 'Только звук']].map(([k, t]) => `<button data-mode="${k}" aria-pressed="${mode === k}" class="${mode === k ? 'primary' : ''}">${t}</button>`).join('')}</div>`;
+  return `<div class="seg" role="group" aria-label="Как учить">${[['cn', 'Китайский → русский'], ['ru', 'Русский → китайский'], ['audio', 'Только звук']].map(([k, t]) => `<button data-mode="${k}" aria-pressed="${mode === k}">${t}</button>`).join('')}</div>`;
 }
-const pyToggle = () => `<button data-py aria-pressed="${showPy}">Пиньинь: ${showPy ? 'вкл' : 'выкл'}</button>`;
+const top = (at, total, toggle) => `<div class="top"><a class="btn icon" style="background:none" href="#/" aria-label="Закончить">${CLOSE}</a>
+    <div class="track" aria-hidden="true"><i style="width:${100 * (at - 1) / total}%"></i></div><span class="num">${at} из ${total}</span>
+    ${toggle ? `<button data-py aria-pressed="${showPy}">Пиньинь</button>` : ''}</div>`;
 
 function home() {
   const words = allWords(), { due, fresh } = todayQueue(words, state.cards);
   const total = due.length + fresh.length, known = words.filter(w => isKnown(state.cards[w.h])).length;
-  const parts = [due.length && `${nWords(due.length)} на повторение`, fresh.length && `${plural(fresh.length, 'новое', 'новых', 'новых')}`].filter(Boolean);
+  const parts = [due.length && `${nWords(due.length)} на повторение`, fresh.length && plural(fresh.length, 'новое', 'новых', 'новых')].filter(Boolean);
   main.innerHTML = `
-    <section class="today">
+    <section class="hero"><div>
       <h1>${total ? 'Слова на сегодня' : 'На сегодня всё'}</h1>
-      <p class="muted">${total ? parts.join(' и ') : 'Можно пройти любой урок ниже или сделать тест.'}</p>
-      <div class="row">
-        ${total ? '<button class="primary" data-go="today">Начать повторение</button>' : ''}
-        <button data-quiz="all">Тест из 10 слов</button>
-      </div>
-    </section>
+      <p class="muted">${total ? parts.join(' и ') : 'Можно открыть любой урок или пройти тест.'}</p>
+      <div class="row">${total ? '<button class="primary" data-go="today">Начать повторение</button>' : ''}<button class="quiet" data-quiz="all">Тест</button></div>
+    </div><div aria-hidden="true">${boxes(total ? (due[0] || fresh[0]).h : '很好')}</div></section>
     ${modes()}
-    <h2>Уроки</h2>
-    <p class="muted">Выучено ${known} из ${words.length}. Слово считается выученным, когда вы помните его неделю.</p>
+    <div class="bar-top"><h2>Уроки</h2><span class="muted">Выучено ${known} из ${words.length}</span></div>
     <ul class="lessons">${lessons().map(l => {
-      const k = l.words.filter(w => isKnown(state.cards[w.h])).length, s = l.words.filter(w => state.cards[w.h]).length - k;
-      return `<li><div><a class="t" href="#/lesson/${encodeURIComponent(l.n)}">Урок ${esc(l.n)}. ${esc(l.title)}</a>
-        ${l.words.length ? `<div class="muted">${nWords(l.words.length)}, выучено ${k}, учу ${s}</div>
-        <div class="bar" aria-hidden="true"><i style="width:${100 * k / l.words.length}%"></i><i style="width:${100 * s / l.words.length}%"></i></div>` : '<div class="muted">Повторение без новых слов</div>'}</div>
-        <a class="btn" href="#/lesson/${encodeURIComponent(l.n)}" aria-label="Открыть урок ${esc(l.n)}">Открыть</a></li>`;
+      const n = l.words.length, k = l.words.filter(w => isKnown(state.cards[w.h])).length, s = l.words.filter(w => state.cards[w.h]).length;
+      return `<li><a href="#/lesson/${encodeURIComponent(l.n)}"><span class="num">${esc(l.n)}</span><span class="t">${esc(l.title)}</span>
+        <span class="num">${!n ? 'обзор' : s ? `<span aria-label="выучено ${k} из ${n}">${k} / ${n}</span>` : nWords(n)}</span>${s ? `<i style="width:${100 * s / n}%"></i>` : ''}</a></li>`;
     }).join('')}</ul>`;
 }
 
 function status(w) {
   const c = state.cards[w.h];
-  return !c ? 'новое' : isKnown(c) ? 'выучено' : isDue(c) ? 'повторить' : 'учу';
+  return !c ? '' : isKnown(c) ? 'выучено' : isDue(c) ? 'повторить' : 'учу';
 }
-function table(words, tag = w => status(w)) {
-  return `<table class="words"><tbody>${words.map(w => `<tr><td>${zh(w.h)}</td><td><span class="p">${esc(w.p)}</span><br>${esc(w.r)}${w.m ? `<div class="m">${zhIn(w.m)}</div>` : ''}</td><td class="tag">${esc(tag(w))}</td><td><button class="icon" data-say="${esc(w.h)}" aria-label="Послушать ${esc(w.h)}">▶</button></td></tr>`).join('')}</tbody></table>`;
+function table(words, tag = status) {
+  return `<table class="words"><tbody>${words.map(w => `<tr><td>${zh(w.h)}</td><td><span class="p">${esc(w.p)}</span><br>${esc(w.r)}</td><td class="m">${zhIn(w.m || '')}</td><td class="tag">${esc(tag(w))}</td><td>${say(w.h)}</td></tr>`).join('')}</tbody></table>`;
 }
 
-function lesson(n) {
+function lesson(n, tab) {
   const l = lessons().find(x => x.n === n);
   if (!l) { location.hash = '#/'; return; }
-  const r = REVIEW[l.n], has = l.words.length;
-  main.innerHTML = `<h1>Урок ${esc(l.n)}. ${esc(l.title)}</h1>${r ? `<p>${zhIn(r.goal)}</p>` : ''}
-    ${has ? modes() : ''}<div class="row" style="margin:16px 0 20px">${has ? `<button class="primary" data-go="${esc(l.n)}">Карточки</button>` : ''}
-    ${has >= 4 ? `<button data-quiz="${esc(l.n)}">Тест</button>` : ''}
-    ${has && r ? '<button data-jump="words">К словам урока</button>' : ''}</div>
-    ${r ? review(r) : ''}${has ? `<h2 id="words" tabindex="-1">Слова урока</h2>${table(l.words)}` : ''}`;
+  const r = REVIEW[l.n], has = l.words.length, words = has && (tab === 'words' || !r), url = `#/lesson/${encodeURIComponent(l.n)}`;
+  main.innerHTML = `<a class="back" href="#/">← Уроки</a><h1><span class="num">Урок ${esc(l.n)}.</span> ${esc(l.title)}</h1>
+    <p class="lead muted">${r ? zhIn(r.goal) : ''}</p>
+    ${has ? `${modes()}<div class="row" style="margin-top:16px"><button class="primary" data-go="${esc(l.n)}">Карточки</button>${has >= 4 ? `<button class="quiet" data-quiz="${esc(l.n)}">Тест</button>` : ''}</div>` : ''}
+    ${has && r ? `<div class="tabs"><a href="${url}" ${words ? '' : 'aria-current="page"'}>Обзор</a><a href="${url}/words" ${words ? 'aria-current="page"' : ''}>Слова <span class="num">${has}</span></a></div>` : ''}
+    ${words ? table(l.words) : r ? review(r) : ''}`;
 }
 function review(r) {
-  const line = ([h, p, t]) => `<li><div><span lang="zh-CN">${esc(h)}</span><span class="p">${esc(p)}</span><span>${esc(t)}</span></div>
-    <button class="icon" data-say="${esc(h)}" aria-label="Послушать ${esc(h)}">▶</button></li>`;
+  const line = ([h, p, t]) => `<li><div><span><span class="z" lang="zh-CN">${esc(h)}</span><br><span class="p">${esc(p)}</span></span><span>${esc(t)}</span></div>${say(h)}</li>`;
   return r.parts.map(x => `<section class="part${x.text ? ' text' : ''}"><h2>${zhIn(x.t)}</h2>${x.d ? `<p>${zhIn(x.d)}</p>` : ''}
       ${x.ex ? `<ul class="lines">${x.ex.map(line).join('')}</ul>` : ''}</section>`).join('')
     + `<section class="part"><h2>Проверьте себя</h2><p class="muted">Сначала ответьте вслух, потом откройте ответ.</p>
-      ${r.check.map(([q, a]) => `<details><summary>${zhIn(q)}</summary><p>${zhIn(a)}</p></details>`).join('')}</section>`;
+      ${r.check.map(([q, a]) => `<details><summary><span>${zhIn(q)}</span></summary><p>${zhIn(a)}</p></details>`).join('')}</section>`;
 }
 
 const plain = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f\s']/g, '').toLowerCase();
 function dict() {
-  main.innerHTML = `<h1>Все слова</h1><label style="margin:12px 0 18px">Поиск по иероглифам, пиньиню или переводу
+  main.innerHTML = `<h1>Все слова</h1><label style="margin:20px 0 12px">Поиск по иероглифам, пиньиню или переводу
     <input id="q" type="search" value="${esc(query)}" autocomplete="off"></label><div id="found"></div>`;
   const show = () => {
     query = document.getElementById('q').value;
@@ -125,10 +123,10 @@ function dict() {
 
 function login() {
   if (state.user) {
-    main.innerHTML = `<h1>Вы вошли</h1><p>${esc(store.toName(state.user.email))}</p><p class="muted">Прогресс сохраняется и доступен на любом устройстве.</p><button data-out>Выйти</button>`;
+    main.innerHTML = `<h1>Вы вошли</h1><p style="margin-top:16px">${esc(store.toName(state.user.email))}</p><p class="muted" style="margin:6px 0 24px">Прогресс сохраняется и доступен на любом устройстве.</p><button class="quiet" data-out>Выйти</button>`;
     return;
   }
-  main.innerHTML = `<h1>Вход</h1><p class="muted">Введите своё имя и пароль, который дал учитель. После входа прогресс сохраняется на всех ваших устройствах.</p>
+  main.innerHTML = `<h1>Вход</h1><p class="lead muted" style="margin-bottom:0">Введите своё имя и пароль, который дал учитель. После входа прогресс сохраняется на всех ваших устройствах.</p>
     <form class="stack" id="login"><label>Имя<input name="login" autocomplete="username" autocapitalize="words" spellcheck="false" required></label>
     <label>Пароль<input name="pass" type="password" autocomplete="current-password" required></label>
     <p class="err" role="alert" hidden></p><button class="primary">Войти</button></form>`;
@@ -153,11 +151,11 @@ function teacher() {
       const c = s.cards || {}, days = s.days || {};
       const hard = Object.keys(c).filter(h => byId[h] && c[h].l > 1).sort((a, b) => c[b].l - c[a].l).slice(0, 10);
       const last = Object.keys(days).sort().pop();
-      return `<h2>${esc(store.toName(s.email))}</h2><p>Выучено ${words.filter(w => isKnown(c[w.h])).length} из ${words.length}, начато ${Object.keys(c).length}.
+      return `<section class="student"><h2>${esc(store.toName(s.email))}</h2><p>Выучено ${words.filter(w => isKnown(c[w.h])).length} из ${words.length}, начато ${Object.keys(c).length}.
         За 7 дней: ${plural(week.reduce((n, d) => n + (days[d] || 0), 0), 'ответ', 'ответа', 'ответов')}, ${plural(week.filter(d => days[d]).length, 'день', 'дня', 'дней')} занятий.${last ? ` Последнее занятие: ${esc(last.split('-').reverse().join('.'))}.` : ''}</p>
-        ${hard.length ? `<p class="muted">Чаще всего забывает:</p>${table(hard.map(h => byId[h]), w => `забыто: ${c[w.h].l}`)}` : ''}`;
+        ${hard.length ? `<p class="muted">Чаще всего забывает:</p>${table(hard.map(h => byId[h]), w => `забыто: ${c[w.h].l}`)}` : ''}</section>`;
     }).join('')}
-    <h2>Добавить слово</h2>
+    <h2 style="margin-top:48px">Добавить слово</h2>
     <form class="stack" id="add">
       <label>Номер урока<input name="lesson" inputmode="decimal" pattern="[0-9]+([.][0-9]+)?" required></label>
       <label>Иероглифы<input name="h" lang="zh-CN" required></label>
@@ -167,7 +165,7 @@ function teacher() {
       <label>Пример (не обязательно)<input name="ex" lang="zh-CN"></label>
       <label>Перевод примера (не обязательно)<input name="er"></label>
       <p role="status" class="muted" hidden></p><button class="primary">Добавить</button></form>
-    ${state.extra.length ? `<h2>Добавленные слова</h2><table class="words"><tbody>${state.extra.map(w => `<tr><td>${zh(w.h)}</td><td><span class="p">${esc(w.p)}</span><br>${esc(w.r)}</td><td class="tag">урок ${esc(w.lesson)}</td><td><button data-del="${esc(w.id)}">Удалить</button></td></tr>`).join('')}</tbody></table>` : ''}`;
+    ${state.extra.length ? `<h2 style="margin:48px 0 8px">Добавленные слова</h2><table class="words"><tbody>${state.extra.map(w => `<tr><td>${zh(w.h)}</td><td><span class="p">${esc(w.p)}</span><br>${esc(w.r)}</td><td class="m"></td><td class="tag">урок ${esc(w.lesson)}</td><td><button class="quiet" data-del="${esc(w.id)}">Удалить</button></td></tr>`).join('')}</tbody></table>` : ''}`;
   document.getElementById('add').addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.target, w = Object.fromEntries([...new FormData(f)].map(([k, v]) => [k, v.trim()]));
@@ -202,11 +200,11 @@ function boxes(h) {
 }
 function back(w) {
   return `${boxes(w.h)}<div class="py">${esc(w.p)}</div><div class="ru">${esc(w.r)}</div>${w.m ? `<div class="m">${zhIn(w.m)}</div>` : ''}
-    <button data-say="${esc(w.h)}">▶ Послушать</button>
+    ${say(w.h)}
     ${w.ex ? `<div class="ex"><p lang="zh-CN">${esc(w.ex)}</p><p class="muted">${esc(w.er)}</p></div>` : ''}`;
 }
 function when(card, g) {
-  if (g === 0) return 'ещё раз сейчас';
+  if (g === 0) return 'сейчас';
   const d = answer(card, g).d, t = Math.round((new Date(d) - new Date(dayKey())) / 864e5);
   return t === 1 ? 'завтра' : `через ${plural(t, 'день', 'дня', 'дней')}`;
 }
@@ -215,12 +213,13 @@ function study() {
   if (session.kind === 'quiz') { quiz(); return; }
   const s = session, w = s.queue[0];
   if (!w) {
-    main.innerHTML = `<div class="study"><h1>Готово</h1><p>Вы прошли ${nWords(s.total)}. ${s.again.size ? `Пришлось повторить: ${s.again.size}.` : 'Все с первого раза.'}</p>
+    document.body.classList.remove('focus');
+    main.innerHTML = `<div class="end"><h1>Готово</h1><p>Вы прошли ${nWords(s.total)}. ${s.again.size ? `Пришлось повторить: ${s.again.size}.` : 'Все с первого раза.'}</p>
       <div class="row" style="justify-content:center"><a class="btn primary" href="#/">К урокам</a></div></div>`;
     return;
   }
-  const front = mode === 'ru' ? `<div class="ru">${esc(w.r)}</div>` : mode === 'audio' ? `<button data-say="${esc(w.h)}">▶ Послушать ещё раз</button>` : `${boxes(w.h)}${showPy ? `<div class="py">${esc(w.p)}</div>` : ''}<button data-say="${esc(w.h)}">▶ Послушать</button>`;
-  main.innerHTML = `<div class="study"><div class="top"><a class="btn" href="#/">Закончить</a><span class="muted">${s.done + 1} из ${s.total}</span>${mode === 'cn' ? pyToggle() : ''}</div>
+  const front = mode === 'ru' ? `<div class="ru">${esc(w.r)}</div>` : mode === 'audio' ? `<button class="quiet" data-say="${esc(w.h)}">Послушать ещё раз</button>` : `${boxes(w.h)}${showPy ? `<div class="py">${esc(w.p)}</div>` : ''}${say(w.h)}`;
+  main.innerHTML = `<div class="study">${top(s.done + 1, s.total, mode === 'cn')}
     <div class="face">${s.open ? back(w) : front}</div>
     ${s.open ? `<div class="grades">${['Не помню', 'Трудно', 'Помню'].map((t, g) => `<button class="g${g}" data-grade="${g}">${t}<small>${when(state.cards[w.h], g)}</small></button>`).join('')}</div>`
       : '<button class="primary wide" data-flip>Показать ответ</button>'}</div>`;
@@ -257,18 +256,19 @@ function startQuiz(what) {
 function quiz() {
   const s = session, q = s.qs[s.at];
   if (!q) {
-    main.innerHTML = `<div class="study"><h1>Правильно ${s.right} из ${s.qs.length}</h1>
-      ${s.miss.length ? '<p class="muted">Эти слова вернутся в повторение сегодня:</p>' : '<p class="muted">Без ошибок.</p>'}</div>
-      ${s.miss.length ? table(s.miss) : ''}<div class="row" style="justify-content:center;margin-top:20px"><a class="btn primary" href="#/">К урокам</a></div>`;
+    document.body.classList.remove('focus');
+    main.innerHTML = `<div class="end"><h1>Правильно ${s.right} из ${s.qs.length}</h1>
+      <p class="muted">${s.miss.length ? 'Эти слова вернутся в повторение сегодня.' : 'Без ошибок.'}</p>
+      ${s.miss.length ? table(s.miss, () => '') : ''}<a class="btn primary" href="#/">К урокам</a></div>`;
     return;
   }
   const done = s.picked !== null, ru = mode === 'ru', py = showPy || done;
-  const face = ru ? `<div class="ru">${esc(q.w.r)}</div>` : mode === 'audio' && !done ? `<button data-say="${esc(q.w.h)}">▶ Послушать ещё раз</button>` : `${boxes(q.w.h)}${py ? `<div class="py">${esc(q.w.p)}</div>` : ''}`;
+  const face = ru ? `<div class="ru">${esc(q.w.r)}</div>` : mode === 'audio' && !done ? `<button class="quiet" data-say="${esc(q.w.h)}">Послушать ещё раз</button>` : `${boxes(q.w.h)}${py ? `<div class="py">${esc(q.w.p)}</div>` : ''}`;
   const opt = o => ru ? `<span class="zh" lang="zh-CN">${esc(o.h)}</span>${py ? `<span class="p">${esc(o.p)}</span>` : ''}` : esc(o.r);
-  main.innerHTML = `<div class="study"><div class="top"><a class="btn" href="#/">Закончить</a><span class="muted">${s.at + 1} из ${s.qs.length}</span>${mode === 'audio' ? '' : pyToggle()}</div>
-    <div class="face" style="min-height:220px">${face}</div>
+  main.innerHTML = `<div class="study">${top(s.at + 1, s.qs.length, mode !== 'audio')}
+    <div class="face">${face}</div>
     <div class="opts">${q.opts.map((o, i) => `<button data-pick="${i}" ${done ? 'disabled' : ''} class="${done ? (o === q.w ? 'ok' : i === s.picked ? 'no' : '') : ''}">${opt(o)}${done && o === q.w ? ' ✓' : done && i === s.picked ? ' ✗' : ''}</button>`).join('')}</div>
-    ${done ? '<button class="primary wide" data-next>Дальше</button>' : ''}</div>`;
+    <div class="next">${done ? '<button class="primary wide" data-next>Дальше</button>' : ''}</div></div>`;
   if (!ru && s.spoken !== s.at) { s.spoken = s.at; speak(q.w.h); }
 }
 function pick(i) {
@@ -281,17 +281,18 @@ function pick(i) {
 
 // ---------- навигация ----------
 function render() {
-  const [, page = '', arg] = location.hash.split('/');
+  const [, page = '', arg, tab] = location.hash.split('/');
   const links = [['', 'Уроки'], ['words', 'Все слова']];
   if (state.teacher) links.push(['teacher', 'Ученики']);
   if (state.cloud) links.push(['login', state.user ? 'Профиль' : 'Войти']);
+  document.body.classList.toggle('focus', page === 'study');
   document.getElementById('nav').innerHTML = links.map(([p, t]) => `<a href="#/${p}" ${p === page ? 'aria-current="page"' : ''}>${t}</a>`).join('');
   const n = document.getElementById('notice');
   n.textContent = state.error || (state.cloud && state.ready && !state.user && page !== 'login' ? 'Вы не вошли, поэтому прогресс хранится только в этом браузере.' : '');
   n.hidden = !n.textContent;
   if (!state.ready) { main.innerHTML = '<p class="muted">Загрузка…</p>'; return; }
   if (page !== 'study') session = null;
-  ({ '': home, words: dict, lesson: () => lesson(decodeURIComponent(arg || '')), login, teacher, study }[page] || home)();
+  ({ '': home, words: dict, lesson: () => lesson(decodeURIComponent(arg || ''), tab), login, teacher, study }[page] || home)();
 }
 
 document.addEventListener('click', e => {
@@ -302,7 +303,6 @@ document.addEventListener('click', e => {
   else if (d.quiz) startQuiz(d.quiz);
   else if (d.mode) { mode = d.mode; remember('bizcn-mode', mode); render(); document.querySelector(`[data-mode=${mode}]`).focus(); }
   else if ('py' in d) { showPy = !showPy; remember('bizcn-pinyin', showPy ? '1' : '0'); study(); document.querySelector('[data-py]').focus(); }
-  else if (d.jump) { const t = document.getElementById(d.jump); t.scrollIntoView(); t.focus({ preventScroll: true }); }
   else if (d.say) speak(d.say);
   else if ('flip' in d) flip();
   else if (d.grade) grade(+d.grade);

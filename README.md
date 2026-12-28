@@ -26,4 +26,5 @@ Signed in with your email you also get the **Ученики** page: each student
 | `srs.js` | When a word comes back |
 | `store.js` | Saving progress in the browser or Firestore |
 | `app.js`, `style.css` | Pages and look |
+| `fonts/` | Onest and a subset of LXGW WenKai GB (SIL OFL 1.1) |
 | `firestore.rules` | Who can read and write what |
